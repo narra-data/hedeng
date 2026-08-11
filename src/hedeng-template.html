@@ -1,0 +1,306 @@
+<title>电子放河灯 · 把愿望放进夜河</title>
+<style>
+@font-face { font-family: 'IBM Plex Mono'; font-style: normal; font-weight: 600; src: url(data:font/woff2;base64,%%PLEX600%%) format('woff2'); }
+:root {
+  --night: #0a1020; --panel: #121a30; --line: #223052; --ink: #eef2fb; --dim: #93a0c0; --faint: #5a6688;
+  --lamp: #ffb45e; --lamp-deep: #e08a2e; --water: #163050;
+  --mono: 'IBM Plex Mono', Consolas, monospace;
+  --hanzi: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --kai: 'KaiTi', 'STKaiti', serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--night); color: var(--ink); font-family: var(--hanzi); font-size: 15px; line-height: 1.7;
+  display: flex; flex-direction: column; align-items: center; min-height: 100vh; -webkit-font-smoothing: antialiased; }
+.head { text-align: center; margin: 20px 16px 6px; }
+.head .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: 0.3em; color: var(--faint); text-transform: uppercase; }
+.head h1 { margin: 5px 0 0; font-size: 30px; letter-spacing: 0.12em; font-weight: 800; }
+.head h1 b { color: var(--lamp); }
+.head p { margin: 3px 0 0; font-size: 12.5px; color: var(--dim); }
+.stage-wrap { position: relative; margin-top: 10px; }
+#river { display: block; border-radius: 12px; border: 1.5px solid var(--line); }
+.ctrl {
+  width: min(420px, calc(100vw - 28px)); margin-top: 12px; background: var(--panel);
+  border: 1.5px solid var(--line); border-radius: 14px; padding: 16px 18px;
+}
+.f-label { font-size: 12px; color: var(--faint); letter-spacing: 0.14em; margin-bottom: 6px; }
+input.txt { width: 100%; background: var(--night); border: 1.5px solid var(--line); border-radius: 8px;
+  color: var(--ink); font-family: var(--kai); font-size: 16px; padding: 10px 12px; outline: none; }
+input.txt:focus { border-color: var(--lamp); }
+.btn-go { width: 100%; margin-top: 12px; padding: 13px 0; border-radius: 10px; font-size: 15px; font-weight: 800;
+  font-family: var(--hanzi); letter-spacing: 0.2em; cursor: pointer; color: #2a1602;
+  background: linear-gradient(135deg, #ffc97e, #e08a2e); border: none; }
+.btn-go:disabled { opacity: 0.5; cursor: default; }
+.btn-row { display: flex; gap: 8px; margin-top: 8px; }
+.btn-ghost { flex: 1; padding: 10px 0; border-radius: 8px; font-family: var(--hanzi); font-size: 13px;
+  color: var(--dim); background: none; border: 1.5px solid var(--line); cursor: pointer; }
+.btn-ghost:hover { color: var(--ink); }
+.foot { margin: 12px 16px 40px; text-align: center; font-size: 12px; color: var(--faint); max-width: 430px; }
+.foot a { color: var(--dim); }
+.share-row { display: flex; gap: 8px; justify-content: center; margin-top: 8px; }
+.share-row button { font-family: var(--hanzi); font-size: 12px; color: var(--dim); background: var(--panel);
+  border: 1.5px solid var(--line); border-radius: 999px; padding: 5px 14px; cursor: pointer; }
+.share-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: var(--panel);
+  border: 1.5px solid var(--lamp); color: var(--lamp); font-size: 13px; padding: 8px 20px;
+  border-radius: 999px; z-index: 60; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+.share-toast.show { opacity: 1; }
+</style>
+
+<div class="head">
+  <div class="eyebrow">River Lantern · Digital Edition</div>
+  <h1>电子<b>放河灯</b></h1>
+  <p>写个愿望,放进夜河,看它漂多远</p>
+</div>
+<div class="stage-wrap"><canvas id="river"></canvas></div>
+<div class="ctrl">
+  <div class="f-label">你的愿望(会写在灯上)</div>
+  <input class="txt" id="in-wish" maxlength="16" placeholder="暴富 / 上岸 / 全家平安 / 想通了">
+  <button class="btn-go" id="btn-go">点 灯 · 放 流</button>
+  <div class="btn-row">
+    <button class="btn-ghost" id="btn-save" disabled>保存河灯夜景图</button>
+    <button class="btn-ghost" id="btn-again" disabled>再放一盏</button>
+  </div>
+</div>
+<div class="foot">
+  <div class="share-row">
+    <button id="sh-copy">复制链接</button><button id="sh-weibo">发微博</button><button id="sh-native" hidden>转发</button>
+  </div>
+  <p style="margin-top:10px">河灯为传统民俗的数字化整活 · 愿望只存在你的屏幕里,不上传<br>
+  <a href="https://github.com/narra-data/hedeng">开源</a> · 更多整活:<a href="https://narra-data.github.io/lingqian/">离谱灵签</a> · <a href="https://narra-data.github.io/qixi-2026/">银河情书</a></p>
+</div>
+<div class="share-toast" id="share-toast">已复制 ✓</div>
+
+<script>
+'use strict';
+const cv = document.getElementById('river');
+const ctx = cv.getContext('2d');
+let DPR = 1, CW = 0, CH = 0;
+function size() {
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  const vw = Math.min(420, innerWidth - 28);
+  const vh = Math.min(innerHeight - 320, vw * 1.2);
+  cv.style.width = vw + 'px'; cv.style.height = Math.max(vh, 340) + 'px';
+  cv.width = vw * DPR; cv.height = Math.max(vh, 340) * DPR;
+  CW = cv.width; CH = cv.height;
+}
+const EVENTS = [
+  '遇到一群夜游的鱼,已礼貌绕行',
+  '和另一盏陌生的灯并肩漂了一会儿',
+  '打了个转,像是犹豫了一下',
+  '一只青蛙看了它很久,没说话',
+  '风推了它一把:「快点,别迟到」',
+  '经过桥洞,回声替你又念了一遍愿望',
+  '水草想留住它,没留住',
+  '月亮在水里给它让了条路',
+];
+const ENDINGS = [
+  { p: 0.82, t: '已抵达银河渡口', s: '愿望已投递,回执预计在不经意的某天送达。' },
+  { p: 0.12, t: '被一条大鱼叼走了', s: '别慌,鱼说它顺路,帮你带到。' },
+  { p: 0.06, t: '在芦苇丛靠了岸', s: '它决定留在离你近一点的地方,就近办理。' },
+];
+const S = { phase: 'idle', t: 0, wish: '', lamp: null, ripples: [], msgs: [], stars: [], ending: null, moonR: 0 };
+for (let i = 0; i < 60; i++) S.stars.push([Math.random(), Math.random() * 0.35, Math.random()]);
+function startFloat() {
+  S.wish = (document.getElementById('in-wish').value.trim() || '平安喜乐');
+  S.phase = 'float'; S.t = 0;
+  S.lamp = { x: 0.5, y: 0.86, s: 1, wob: Math.random() * 6 };
+  S.msgs = []; S.ending = null;
+  S.evPlan = [];
+  const n = 2 + Math.floor(Math.random() * 2);
+  const pool = [...EVENTS].sort(() => Math.random() - 0.5).slice(0, n);
+  pool.forEach((e, i) => S.evPlan.push({ at: 2.5 + i * 3.2 + Math.random(), text: e }));
+  let r = Math.random(), end = ENDINGS[0];
+  for (const e of ENDINGS) { r -= e.p; if (r <= 0) { end = e; break; } }
+  S.endPick = end;
+  document.getElementById('btn-go').disabled = true;
+  document.getElementById('btn-save').disabled = true;
+  document.getElementById('btn-again').disabled = true;
+}
+function update(dt) {
+  if (S.phase !== 'float') return;
+  S.t += dt;
+  const l = S.lamp;
+  l.y -= dt * 0.028;
+  l.x += Math.sin(S.t * 0.7 + l.wob) * dt * 0.012;
+  l.s = Math.max(0.18, 1 - S.t * 0.055);
+  if (Math.random() < dt * 1.6) S.ripples.push({ x: l.x, y: l.y + 0.02 * l.s, r: 0.01, life: 1 });
+  for (const ev of S.evPlan) {
+    if (!ev.done && S.t >= ev.at) { ev.done = true; S.msgs.push({ text: ev.text, life: 3.2 }); }
+  }
+  if (S.t > 13) {
+    S.phase = 'done';
+    S.ending = S.endPick;
+    S.msgs.push({ text: '「' + S.wish + '」· ' + S.ending.t, life: 99, final: true });
+    document.getElementById('btn-go').disabled = false;
+    document.getElementById('btn-save').disabled = false;
+    document.getElementById('btn-again').disabled = false;
+  }
+  for (let i = S.ripples.length - 1; i >= 0; i--) {
+    const r = S.ripples[i];
+    r.r += dt * 0.06; r.life -= dt * 0.8;
+    if (r.life <= 0) S.ripples.splice(i, 1);
+  }
+  for (let i = S.msgs.length - 1; i >= 0; i--) {
+    if (!S.msgs[i].final) { S.msgs[i].life -= dt; if (S.msgs[i].life <= 0) S.msgs.splice(i, 1); }
+  }
+}
+function drawLamp(x, y, s, t) {
+  const px2 = x * CW, py = y * CH;
+  const flick = 0.85 + Math.sin(t * 7) * 0.08 + Math.sin(t * 13) * 0.07;
+  // glow
+  const g = ctx.createRadialGradient(px2, py - 14 * DPR * s, 0, px2, py, 70 * DPR * s);
+  g.addColorStop(0, 'rgba(255,190,110,' + 0.5 * flick + ')');
+  g.addColorStop(1, 'rgba(255,180,94,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(px2, py, 70 * DPR * s, 0, 7); ctx.fill();
+  // water reflection
+  const rg = ctx.createLinearGradient(px2, py, px2, py + 90 * DPR * s);
+  rg.addColorStop(0, 'rgba(255,180,94,' + 0.3 * flick + ')');
+  rg.addColorStop(1, 'rgba(255,180,94,0)');
+  ctx.fillStyle = rg;
+  ctx.fillRect(px2 - 8 * DPR * s, py, 16 * DPR * s, 90 * DPR * s);
+  // lotus base
+  ctx.fillStyle = '#c2506a';
+  ctx.beginPath(); ctx.ellipse(px2, py, 30 * DPR * s, 10 * DPR * s, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e0708a';
+  for (const dx of [-22, 0, 22]) {
+    ctx.beginPath(); ctx.ellipse(px2 + dx * DPR * s, py - 3 * DPR * s, 11 * DPR * s, 7 * DPR * s, dx * 0.012, 0, 7); ctx.fill();
+  }
+  // paper lamp
+  ctx.fillStyle = 'rgba(255,220,160,' + (0.85 + flick * 0.1) + ')';
+  ctx.beginPath(); ctx.roundRect(px2 - 13 * DPR * s, py - 30 * DPR * s, 26 * DPR * s, 26 * DPR * s, 5 * DPR * s); ctx.fill();
+  ctx.strokeStyle = '#b06a2a'; ctx.lineWidth = 1.5 * DPR * s; ctx.stroke();
+  // wish text on lamp (when big enough)
+  if (s > 0.55 && S.wish) {
+    ctx.fillStyle = '#7a4a16';
+    ctx.font = '800 ' + (9 * DPR * s) + 'px KaiTi, STKaiti, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(S.wish.slice(0, 4), px2, py - 13 * DPR * s);
+  }
+}
+function draw(now) {
+  ctx.clearRect(0, 0, CW, CH);
+  // sky
+  const sg = ctx.createLinearGradient(0, 0, 0, CH * 0.42);
+  sg.addColorStop(0, '#0a1020'); sg.addColorStop(1, '#12203a');
+  ctx.fillStyle = sg; ctx.fillRect(0, 0, CW, CH * 0.42);
+  for (const [fx, fy, tw] of S.stars) {
+    ctx.fillStyle = 'rgba(238,242,251,' + (0.25 + 0.5 * Math.abs(Math.sin(now / 900 + tw * 9))) + ')';
+    ctx.fillRect(fx * CW, fy * CH, DPR, DPR);
+  }
+  // moon
+  ctx.fillStyle = '#f2ecd8';
+  ctx.beginPath(); ctx.arc(CW * 0.78, CH * 0.14, 22 * DPR, 0, 7); ctx.fill();
+  // water
+  const wg = ctx.createLinearGradient(0, CH * 0.42, 0, CH);
+  wg.addColorStop(0, '#16304e'); wg.addColorStop(1, '#0b1a2e');
+  ctx.fillStyle = wg; ctx.fillRect(0, CH * 0.42, CW, CH * 0.58);
+  // moon reflection
+  ctx.fillStyle = 'rgba(242,236,216,0.12)';
+  for (let i = 0; i < 7; i++) {
+    const y = CH * (0.46 + i * 0.055);
+    const w = (26 - i * 3) * DPR * (0.8 + Math.sin(now / 600 + i) * 0.2);
+    ctx.fillRect(CW * 0.78 - w / 2, y, w, 3 * DPR);
+  }
+  // gentle waves
+  ctx.strokeStyle = 'rgba(150,190,230,0.10)';
+  ctx.lineWidth = DPR;
+  for (let i = 0; i < 6; i++) {
+    const y = CH * (0.5 + i * 0.085);
+    ctx.beginPath();
+    for (let x = 0; x <= CW; x += 12 * DPR) {
+      const yy = y + Math.sin(x / (40 * DPR) + now / 800 + i * 2) * 3 * DPR;
+      x === 0 ? ctx.moveTo(x, yy) : ctx.lineTo(x, yy);
+    }
+    ctx.stroke();
+  }
+  // ripples
+  for (const r of S.ripples) {
+    ctx.strokeStyle = 'rgba(255,200,130,' + 0.25 * r.life + ')';
+    ctx.beginPath(); ctx.ellipse(r.x * CW, r.y * CH, r.r * CW, r.r * CW * 0.32, 0, 0, 7); ctx.stroke();
+  }
+  // lamp
+  if (S.phase === 'float' || S.phase === 'done') drawLamp(S.lamp.x, S.lamp.y, S.lamp.s, now / 1000);
+  if (S.phase === 'idle') drawLamp(0.5, 0.86, 1, now / 1000);
+  // distant lamps of others
+  for (let i = 0; i < 4; i++) {
+    const x = (0.15 + i * 0.22 + Math.sin(now / 4000 + i * 3) * 0.02) * CW;
+    const y = CH * (0.47 + (i % 2) * 0.03);
+    ctx.fillStyle = 'rgba(255,190,110,' + (0.25 + (i % 3) * 0.08) + ')';
+    ctx.beginPath(); ctx.arc(x, y, 2.4 * DPR, 0, 7); ctx.fill();
+  }
+  // messages
+  ctx.textAlign = 'center';
+  let my = 40 * DPR;
+  for (const m of S.msgs) {
+    ctx.globalAlpha = m.final ? 1 : Math.min(1, m.life);
+    ctx.fillStyle = m.final ? '#ffb45e' : 'rgba(238,242,251,0.85)';
+    ctx.font = (m.final ? '800 ' : '') + (13 * DPR) + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText(m.text, CW / 2, my);
+    my += 24 * DPR;
+    ctx.globalAlpha = 1;
+  }
+  if (S.phase === 'done' && S.ending) {
+    ctx.fillStyle = 'rgba(147,160,192,0.9)';
+    ctx.font = (11.5 * DPR) + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText(S.ending.s, CW / 2, my + 4 * DPR);
+  }
+  if (S.phase === 'idle') {
+    ctx.fillStyle = 'rgba(238,242,251,0.85)';
+    ctx.font = '800 ' + (15 * DPR) + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillText('写好愿望,点「点灯放流」', CW / 2, CH * 0.32);
+  }
+}
+document.getElementById('btn-go').addEventListener('click', startFloat);
+document.getElementById('btn-again').addEventListener('click', () => {
+  S.phase = 'idle'; S.msgs = [];
+  document.getElementById('in-wish').value = '';
+  document.getElementById('in-wish').focus();
+});
+/* save scenic image = current canvas + title overlay */
+document.getElementById('btn-save').addEventListener('click', () => {
+  const out = document.createElement('canvas');
+  out.width = CW; out.height = CH + 120 * DPR;
+  const c = out.getContext('2d');
+  c.fillStyle = '#0a1020'; c.fillRect(0, 0, out.width, out.height);
+  c.drawImage(cv, 0, 0);
+  c.textAlign = 'center';
+  c.fillStyle = '#ffb45e'; c.font = '800 ' + (17 * DPR) + 'px "PingFang SC","Microsoft YaHei",sans-serif';
+  c.fillText('「' + S.wish + '」· ' + (S.ending ? S.ending.t : '放流中'), CW / 2, CH + 42 * DPR);
+  c.fillStyle = '#5a6688'; c.font = (11 * DPR) + 'px Consolas, monospace';
+  c.fillText('narra-data.github.io/hedeng · 电子放河灯', CW / 2, CH + 78 * DPR);
+  if (/MicroMessenger/i.test(navigator.userAgent)) { toast('长按图片保存'); return; }
+  const a = document.createElement('a');
+  a.download = '河灯_' + S.wish + '.png'; a.href = out.toDataURL('image/png'); a.click();
+  toast('已保存 ✓');
+});
+let toastTimer = null;
+function toast(m) {
+  const el = document.getElementById('share-toast');
+  el.textContent = m; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+const URL0 = 'https://narra-data.github.io/hedeng/';
+const S_TEXT = '在网上放了一盏河灯🏮写个愿望,看它漂过夜河——中途还会遇到鱼和别人的灯。你也放一盏:';
+document.getElementById('sh-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(S_TEXT + ' ' + URL0); toast('已复制 ✓'); }
+  catch (e) { prompt('复制链接:', S_TEXT + ' ' + URL0); }
+});
+document.getElementById('sh-weibo').addEventListener('click', () =>
+  window.open('https://service.weibo.com/share/share.php?url=' + encodeURIComponent(URL0) + '&title=' + encodeURIComponent(S_TEXT), '_blank', 'width=640,height=520,noopener'));
+const nat = document.getElementById('sh-native');
+if (navigator.share) {
+  nat.hidden = false;
+  nat.addEventListener('click', () => navigator.share({ title: '电子放河灯', text: S_TEXT, url: URL0 }).catch(() => {}));
+}
+let last = 0;
+function loop(now) {
+  const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+  last = now;
+  update(dt); draw(now);
+  requestAnimationFrame(loop);
+}
+size();
+addEventListener('resize', size);
+requestAnimationFrame(loop);
+</script>
